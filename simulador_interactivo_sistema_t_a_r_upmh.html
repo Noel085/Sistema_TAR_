@@ -1,0 +1,1349 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistema T.A.R. 3D — Simulador Interactivo | UPMH</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Importmap estable para Three.js 0.160.0 y OrbitControls -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #0f172a;
+      color: #f1f5f9;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+    }
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    #webgl-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+    }
+    /* Paneles flotantes pizarra oscuro */
+    .hud-glass {
+      background: rgba(15, 23, 42, 0.84);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    .hud-subcard {
+      background: rgba(30, 41, 59, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    /* Slider técnico */
+    input[type="range"].tar-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 8px;
+      border-radius: 9999px;
+      background: linear-gradient(90deg, #f59e0b 0%, #64748b 45%, #2563eb 100%);
+      outline: none;
+    }
+    input[type="range"].tar-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #f8fafc;
+      border: 3px solid #2563eb;
+      box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.6);
+      cursor: pointer;
+    }
+    input[type="range"].tar-slider::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #f8fafc;
+      border: 3px solid #2563eb;
+      cursor: pointer;
+    }
+    /* Scrollbar discreta */
+    .thin-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+    .thin-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
+    .thin-scroll::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.45); border-radius: 999px; }
+    /* OLED pixelado nítido */
+    .oled-pixelated {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ===================================================================== -->
+  <!-- LIENZO 3D FULLSCREEN (WEBGL)                                          -->
+  <!-- ===================================================================== -->
+  <div id="webgl-container"></div>
+
+  <!-- ===================================================================== -->
+  <!-- BARRA SUPERIOR FLOTANTE                                               -->
+  <!-- ===================================================================== -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Identidad -->
+    <div class="hud-glass rounded-xl px-3.5 py-2 flex items-center gap-3 pointer-events-auto shadow-lg">
+      <div class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center shrink-0">
+        <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M3 10L12 4l9 6" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M5 10v10M19 10v10M5 14h14" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-sm font-bold text-slate-100 leading-tight">Sistema T.A.R. <span class="text-blue-400 font-mono-tech text-xs">3D</span></h1>
+        <p class="text-[11px] text-slate-400 leading-tight hidden sm:block">Techo Automatizado Retráctil · UPMH · Equipo Dinamita</p>
+      </div>
+    </div>
+
+    <!-- Controles globales: Entorno + Power Switch + Toggle Panel -->
+    <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
+      <!-- Selector de Entorno -->
+      <div class="hud-glass rounded-xl p-1 flex items-center gap-1 shadow-lg">
+        <button id="envCrop" type="button" class="env-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-blue-600 text-white transition-colors">
+          Cultivo Agrícola
+        </button>
+        <button id="envTerrace" type="button" class="env-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors">
+          Terraza Comercial
+        </button>
+        <button id="envLab" type="button" class="env-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors">
+          Maqueta Lab
+        </button>
+      </div>
+
+      <!-- Power Switch 5VDC -->
+      <div class="hud-glass rounded-xl px-3 py-1.5 flex items-center gap-2.5 shadow-lg">
+        <span class="text-[10px] font-mono-tech uppercase text-slate-400 hidden sm:inline">5VDC</span>
+        <button id="btnPower" type="button" aria-pressed="true"
+          class="relative inline-flex items-center h-6 w-12 rounded-full bg-emerald-600 transition-colors cursor-pointer">
+          <span id="powerKnob" class="inline-block w-4 h-4 transform translate-x-7 bg-white rounded-full shadow transition-transform"></span>
+          <span id="powerTxt" class="absolute left-1.5 text-[9px] font-bold text-white">ON</span>
+        </button>
+        <span id="powerDot" class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+      </div>
+
+      <!-- Botón colapsar/expandir panel derecho -->
+      <button id="btnTogglePanel" type="button"
+        class="hud-glass rounded-xl px-3 py-2 text-xs font-semibold text-slate-200 hover:text-white hover:border-blue-500/50 transition-colors shadow-lg flex items-center gap-1.5">
+        <svg id="iconPanel" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="4" width="18" height="16" rx="2"/>
+          <path d="M15 4v16"/>
+        </svg>
+        <span class="hidden sm:inline">Panel</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- INDICADOR FLOTANTE IZQUIERDO (COBERTURA + TIMEOUT)                    -->
+  <!-- ===================================================================== -->
+  <div class="fixed top-20 left-3 z-10 flex flex-col gap-2 pointer-events-none">
+    <div class="hud-glass rounded-xl px-3 py-2 w-48 shadow-lg">
+      <div class="flex items-center justify-between text-[10px] font-mono-tech">
+        <span class="text-slate-400 uppercase">Cobertura</span>
+        <span id="hudRoofPct" class="font-bold text-blue-400">0%</span>
+      </div>
+      <div class="w-full h-1.5 bg-slate-800 rounded-full mt-1.5 overflow-hidden">
+        <div id="hudRoofBar" class="h-full bg-blue-500 rounded-full" style="width:0%"></div>
+      </div>
+      <div class="flex justify-between text-[9px] font-mono-tech text-slate-500 mt-1">
+        <span>D6 Plegado</span>
+        <span>D5 Cubierto</span>
+      </div>
+    </div>
+
+    <!-- Barra de Timeout de Seguridad (visible al mover motor) -->
+    <div id="hudTimeoutCard" class="hidden hud-glass rounded-xl px-3 py-2 w-48 border-amber-500/50 shadow-lg">
+      <div class="flex items-center justify-between text-[10px] font-mono-tech">
+        <span class="text-amber-300 uppercase">Timeout Motor</span>
+        <span id="hudTimeoutVal" class="font-bold text-amber-200">0.0s / 10.0s</span>
+      </div>
+      <div class="w-full h-1.5 bg-slate-800 rounded-full mt-1 overflow-hidden">
+        <div id="hudTimeoutBar" class="h-full bg-amber-500 rounded-full" style="width:0%"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- BARRA INFERIOR DE VISTAS DE CÁMARA                                    -->
+  <!-- ===================================================================== -->
+  <div class="fixed bottom-3 left-3 z-20 flex flex-wrap items-center gap-1.5 hud-glass rounded-xl p-1.5 shadow-lg max-w-[calc(100vw-24px)]">
+    <span class="text-[10px] font-mono-tech uppercase text-slate-400 px-2 hidden sm:inline">Cámara:</span>
+    <button data-cam="general" class="cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-blue-600 text-white transition-colors">General</button>
+    <button data-cam="sensor" class="cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors">Sensor HW-028</button>
+    <button data-cam="motor" class="cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors">Motor y Rieles</button>
+    <button data-cam="electronics" class="cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors">Electrónica</button>
+    <button data-cam="top" class="cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors">Superior</button>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- PANEL LATERAL DERECHO COLAPSABLE (HUD DE CONTROL Y TELEMETRÍA)        -->
+  <!-- ===================================================================== -->
+  <aside id="sidePanel"
+    class="fixed top-20 right-3 bottom-3 w-[340px] max-w-[calc(100vw-24px)] z-20 hud-glass rounded-xl shadow-2xl flex flex-col overflow-hidden transition-transform duration-300">
+    <div class="flex-1 overflow-y-auto thin-scroll p-3.5 space-y-3.5">
+
+      <!-- 1. PANTALLA OLED SSD1306 (128x64) -->
+      <div class="hud-subcard rounded-xl p-3">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-300">OLED SSD1306 · I2C</span>
+          <span id="oledBadge" class="text-[10px] font-mono-tech text-sky-400">128×64 · 0x3C</span>
+        </div>
+        <div class="bg-[#020617] rounded-lg p-2 border border-slate-700/80 shadow-inner">
+          <canvas id="oledCanvas" width="128" height="64" class="w-full h-auto block oled-pixelated rounded-sm"></canvas>
+        </div>
+      </div>
+
+      <!-- 2. CONTROLES CLIMÁTICOS E HISTÉRESIS -->
+      <div class="hud-subcard rounded-xl p-3 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-300">Sensor HW-028 (A3)</span>
+          <span id="badgeRain" class="text-xs font-mono-tech font-bold px-2 py-0.5 rounded bg-blue-600/30 text-blue-300 border border-blue-500/40">5%</span>
+        </div>
+
+        <div>
+          <input id="rainSlider" type="range" min="0" max="100" value="5" class="w-full tar-slider" />
+          <!-- Barra visual de umbrales 30% y 60% -->
+          <div class="relative w-full h-5 mt-2 rounded bg-slate-900/90 border border-slate-700/70 overflow-hidden">
+            <div class="absolute inset-y-0 left-0 w-[30%] bg-amber-500/20 border-r border-dashed border-amber-400/70"></div>
+            <div class="absolute inset-y-0 left-[30%] w-[30%] bg-slate-600/25 border-r border-dashed border-blue-400/70 flex items-center justify-center">
+              <span class="text-[9px] font-mono-tech text-slate-300">Histéresis</span>
+            </div>
+            <div class="absolute inset-y-0 left-[60%] w-[40%] bg-blue-600/25"></div>
+            <div id="hystMarker" class="absolute top-0 bottom-0 w-1 bg-white shadow-[0_0_6px_#fff]" style="left:5%"></div>
+          </div>
+          <div class="flex justify-between text-[9px] font-mono-tech text-slate-400 mt-1">
+            <span>0%</span>
+            <span class="text-amber-400">30% Seco</span>
+            <span class="text-blue-400">60% Lluvia</span>
+            <span>100%</span>
+          </div>
+        </div>
+
+        <!-- Presets rápidos -->
+        <div class="grid grid-cols-3 gap-1.5">
+          <button data-preset="5" class="preset-btn py-1.5 text-[11px] font-semibold rounded-lg bg-slate-800 hover:bg-amber-600/30 hover:text-amber-200 border border-slate-700 transition-colors">Seco (5%)</button>
+          <button data-preset="45" class="preset-btn py-1.5 text-[11px] font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors">Nublado (45%)</button>
+          <button data-preset="85" class="preset-btn py-1.5 text-[11px] font-semibold rounded-lg bg-slate-800 hover:bg-blue-600/40 hover:text-blue-200 border border-slate-700 transition-colors">Lluvia (85%)</button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="btnSpray" type="button" class="py-1.5 text-[11px] font-semibold rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition-colors">+15% Rociar</button>
+          <button id="btnDry" type="button" class="py-1.5 text-[11px] font-semibold rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100 transition-colors">-15% Secar</button>
+        </div>
+      </div>
+
+      <!-- 3. MÁQUINA DE ESTADOS Y HARDWARE EN VIVO -->
+      <div class="hud-subcard rounded-xl p-3 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-300">Estado de Hardware</span>
+          <span id="tagEstadoLluvia" class="text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">estadoLluvia=false</span>
+        </div>
+
+        <!-- 4 Estados -->
+        <div class="grid grid-cols-2 gap-1.5 font-mono-tech text-[10px]">
+          <div id="st_PLEGADO" class="p-1.5 rounded-lg border text-center">PLEGADO</div>
+          <div id="st_MOVIENDO_A_DESPLEGAR" class="p-1.5 rounded-lg border text-center">MOV_DESPLEGAR</div>
+          <div id="st_DESPLEGADO" class="p-1.5 rounded-lg border text-center">DESPLEGADO</div>
+          <div id="st_MOVIENDO_A_PLEGAR" class="p-1.5 rounded-lg border text-center">MOV_PLEGAR</div>
+        </div>
+
+        <!-- Pines L293D y Finales de Carrera -->
+        <div class="grid grid-cols-3 gap-1.5 font-mono-tech text-center">
+          <div class="bg-slate-900/80 rounded p-1.5 border border-slate-700/60">
+            <div class="text-[9px] text-slate-400">EN (D3)</div>
+            <div id="valEN" class="text-[11px] font-bold text-slate-100">0</div>
+          </div>
+          <div class="bg-slate-900/80 rounded p-1.5 border border-slate-700/60">
+            <div class="text-[9px] text-slate-400">IN1 (D9)</div>
+            <div id="valIN1" class="text-[11px] font-bold text-slate-100">LOW</div>
+          </div>
+          <div class="bg-slate-900/80 rounded p-1.5 border border-slate-700/60">
+            <div class="text-[9px] text-slate-400">IN2 (D10)</div>
+            <div id="valIN2" class="text-[11px] font-bold text-slate-100">LOW</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5 font-mono-tech text-center">
+          <div class="bg-slate-900/80 rounded p-1.5 border border-slate-700/60">
+            <div class="text-[9px] text-slate-400">D6 Plegado</div>
+            <div id="valD6" class="text-[11px] font-bold text-emerald-400">LOW</div>
+          </div>
+          <div class="bg-slate-900/80 rounded p-1.5 border border-slate-700/60">
+            <div class="text-[9px] text-slate-400">D5 Desplegado</div>
+            <div id="valD5" class="text-[11px] font-bold text-slate-400">HIGH</div>
+          </div>
+        </div>
+
+        <!-- Pruebas de seguridad -->
+        <div class="pt-1 border-t border-slate-700/60 space-y-2">
+          <label class="flex items-start gap-2 cursor-pointer text-[11px] text-slate-300">
+            <input id="chkFault" type="checkbox" class="mt-0.5 accent-amber-500" />
+            <span>Simular fallo en finales de carrera (D5/D6)</span>
+          </label>
+          <button id="btnMidReset" type="button"
+            class="w-full py-1.5 px-2 text-[11px] font-semibold rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 transition-colors">
+            Reiniciar en punto medio (Probar setup())
+          </button>
+        </div>
+      </div>
+
+      <!-- 4. MONITOR SERIE DESPLEGABLE (9600 BAUD) -->
+      <div class="hud-subcard rounded-xl overflow-hidden">
+        <button id="btnToggleSerial" type="button"
+          class="w-full px-3 py-2 flex items-center justify-between text-[11px] font-mono-tech font-semibold text-slate-300 hover:bg-slate-800/60">
+          <span class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            Monitor Serie (9600 baud)
+          </span>
+          <span id="serialArrow">▼</span>
+        </button>
+        <div id="serialBody" class="border-t border-slate-700/70 bg-[#020617]">
+          <div id="serialLog" class="h-32 overflow-y-auto thin-scroll p-2 font-mono-tech text-[10px] leading-relaxed text-emerald-400 space-y-0.5"></div>
+          <div class="px-2 py-1 border-t border-slate-800 flex justify-end">
+            <button id="btnClearSerial" type="button" class="text-[10px] font-mono-tech text-slate-400 hover:text-white">Limpiar</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </aside>
+
+  <!-- ===================================================================== -->
+  <!-- SCRIPT PRINCIPAL 3D (THREE.JS + FIRMWARE ARDUINO NANO)                -->
+  <!-- ===================================================================== -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =======================================================================
+    // 1. CONSTANTES EXACTAS DEL FIRMWARE (TECHO_ARDUINO_NANO_HW_028.ino)
+    // =======================================================================
+    const VELOCIDAD_MOTOR = 220;
+    const VALOR_SECO = 850;
+    const VALOR_MOJADO = 200;
+    const UMBRAL_LLUVIA = 60;
+    const UMBRAL_SECO = 30;
+    const TIEMPO_MAXIMO = 10000;
+    const INTERVALO_LECTURA = 500;
+
+    const ESTADOS = {
+      PLEGADO: 'PLEGADO',
+      DESPLEGADO: 'DESPLEGADO',
+      MOVIENDO_A_DESPLEGAR: 'MOVIENDO_A_DESPLEGAR',
+      MOVIENDO_A_PLEGAR: 'MOVIENDO_A_PLEGAR'
+    };
+
+    const sim = {
+      powerOn: true,
+      env: 'crop', // 'crop' | 'terrace' | 'lab'
+      sliderPct: 5,
+      faultLimit: false,
+
+      estadoActual: ESTADOS.PLEGADO,
+      estadoLluvia: false,
+      lluviaPct: 5,
+      lluviaRaw: 233,
+      analogAvg: 790,
+      clima: 'SECO',
+
+      EN: 0,
+      IN1: 0,
+      IN2: 0,
+      finPlegado: 0,    // D6: LOW = activo
+      finDesplegado: 1, // D5: HIGH = inactivo
+
+      tiempoMovimiento: 0,
+      tiempoLectura: 0,
+
+      roofPos: 0, // 0..100
+      roofSpeed: 100 / 3.6, // ~3.6s recorrido completo
+      motorAngle: 0,
+      tankLevel: 0.08 // Nivel de agua en depósito pluvial (0.05..0.95)
+    };
+
+    // =======================================================================
+    // 2. REFERENCIAS DOM
+    // =======================================================================
+    const dom = {
+      container: document.getElementById('webgl-container'),
+      oledCanvas: document.getElementById('oledCanvas'),
+      rainSlider: document.getElementById('rainSlider'),
+      badgeRain: document.getElementById('badgeRain'),
+      hystMarker: document.getElementById('hystMarker'),
+      btnPower: document.getElementById('btnPower'),
+      powerKnob: document.getElementById('powerKnob'),
+      powerTxt: document.getElementById('powerTxt'),
+      powerDot: document.getElementById('powerDot'),
+      btnTogglePanel: document.getElementById('btnTogglePanel'),
+      sidePanel: document.getElementById('sidePanel'),
+      hudRoofPct: document.getElementById('hudRoofPct'),
+      hudRoofBar: document.getElementById('hudRoofBar'),
+      hudTimeoutCard: document.getElementById('hudTimeoutCard'),
+      hudTimeoutVal: document.getElementById('hudTimeoutVal'),
+      hudTimeoutBar: document.getElementById('hudTimeoutBar'),
+      tagEstadoLluvia: document.getElementById('tagEstadoLluvia'),
+      valEN: document.getElementById('valEN'),
+      valIN1: document.getElementById('valIN1'),
+      valIN2: document.getElementById('valIN2'),
+      valD6: document.getElementById('valD6'),
+      valD5: document.getElementById('valD5'),
+      chkFault: document.getElementById('chkFault'),
+      btnMidReset: document.getElementById('btnMidReset'),
+      btnSpray: document.getElementById('btnSpray'),
+      btnDry: document.getElementById('btnDry'),
+      btnToggleSerial: document.getElementById('btnToggleSerial'),
+      serialBody: document.getElementById('serialBody'),
+      serialArrow: document.getElementById('serialArrow'),
+      serialLog: document.getElementById('serialLog'),
+      btnClearSerial: document.getElementById('btnClearSerial')
+    };
+
+    const oledCtx = dom.oledCanvas.getContext('2d');
+    const oledTexture = new THREE.CanvasTexture(dom.oledCanvas);
+    oledTexture.magFilter = THREE.NearestFilter;
+    oledTexture.minFilter = THREE.NearestFilter;
+
+    // =======================================================================
+    // 3. MONITOR SERIE
+    // =======================================================================
+    function logSerial(msg, type = 'normal') {
+      const row = document.createElement('div');
+      if (type === 'event') {
+        row.className = 'text-sky-300';
+        row.textContent = `> ${msg}`;
+      } else if (type === 'warn') {
+        row.className = 'text-amber-300 font-semibold';
+        row.textContent = `! ${msg}`;
+      } else {
+        row.className = 'text-emerald-400';
+        row.textContent = msg;
+      }
+      dom.serialLog.appendChild(row);
+      while (dom.serialLog.children.length > 100) {
+        dom.serialLog.removeChild(dom.serialLog.firstChild);
+      }
+      dom.serialLog.scrollTop = dom.serialLog.scrollHeight;
+    }
+
+    // =======================================================================
+    // 4. ESCENA THREE.JS, CÁMARA, LUCES Y ORBITCONTROLS
+    // =======================================================================
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xcbdcf0);
+    scene.fog = new THREE.FogExp2(0xcbdcf0, 0.022);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(6.2, 4.4, 6.8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    dom.container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxPolarAngle = Math.PI / 2 - 0.03;
+    controls.minDistance = 2.0;
+    controls.maxDistance = 16.0;
+    controls.target.set(0, 1.35, 0);
+
+    // Iluminación profesional
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.45);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x334155, 0.65);
+    hemiLight.position.set(0, 10, 0);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+    dirLight.position.set(6, 10, 5);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(2048, 2048);
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 26;
+    const d = 6;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    // =======================================================================
+    // 5. ESTRUCTURA MECÁNICA 3D (SISTEMA T.A.R. IMPRESO EN 3D)
+    // =======================================================================
+    const FRAME_W = 4.0; // Eje X (-2 a +2)
+    const FRAME_D = 3.0; // Eje Z (-1.5 a +1.5)
+    const FRAME_H = 2.4; // Altura rieles
+
+    const matPLA = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.62, metalness: 0.08 });
+    const matPLADark = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.65, metalness: 0.1 });
+    const matMetal = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.8 });
+    const matDarkPlastic = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.1 });
+
+    const structureGroup = new THREE.Group();
+    scene.add(structureGroup);
+
+    // 4 Columnas verticales con bridas atornilladas al suelo
+    const colGeo = new THREE.BoxGeometry(0.14, FRAME_H, 0.14);
+    const flangeGeo = new THREE.BoxGeometry(0.36, 0.06, 0.36);
+    const boltGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.08, 8);
+
+    const corners = [
+      [-FRAME_W / 2, -FRAME_D / 2],
+      [FRAME_W / 2, -FRAME_D / 2],
+      [-FRAME_W / 2, FRAME_D / 2],
+      [FRAME_W / 2, FRAME_D / 2]
+    ];
+
+    corners.forEach(([cx, cz]) => {
+      const col = new THREE.Mesh(colGeo, matPLA);
+      col.position.set(cx, FRAME_H / 2, cz);
+      col.castShadow = true;
+      col.receiveShadow = true;
+      structureGroup.add(col);
+
+      const flange = new THREE.Mesh(flangeGeo, matPLADark);
+      flange.position.set(cx, 0.03, cz);
+      flange.castShadow = true;
+      flange.receiveShadow = true;
+      structureGroup.add(flange);
+
+      [[-0.12, -0.12], [0.12, -0.12], [-0.12, 0.12], [0.12, 0.12]].forEach(([bx, bz]) => {
+        const bolt = new THREE.Mesh(boltGeo, matMetal);
+        bolt.position.set(cx + bx, 0.04, cz + bz);
+        structureGroup.add(bolt);
+      });
+    });
+
+    // Marco perimetral superior (rieles laterales X y travesaños fijos Z)
+    const railXGeo = new THREE.BoxGeometry(FRAME_W + 0.16, 0.12, 0.12);
+    [-FRAME_D / 2, FRAME_D / 2].forEach((rz) => {
+      const rail = new THREE.Mesh(railXGeo, matPLA);
+      rail.position.set(0, FRAME_H, rz);
+      rail.castShadow = true;
+      structureGroup.add(rail);
+    });
+
+    const railZGeo = new THREE.BoxGeometry(0.12, 0.12, FRAME_D);
+    [-FRAME_W / 2, FRAME_W / 2].forEach((rx) => {
+      const beam = new THREE.Mesh(railZGeo, matPLADark);
+      beam.position.set(rx, FRAME_H, 0);
+      beam.castShadow = true;
+      structureGroup.add(beam);
+    });
+
+    // 6 Travesaños deslizantes + Cubierta plegable tipo acordeón translúcida
+    const NUM_SLATS = 6;
+    const slats = [];
+    const panels = [];
+    const slatGeo = new THREE.BoxGeometry(0.07, 0.07, FRAME_D - 0.12);
+    const matCover = new THREE.MeshPhysicalMaterial({
+      color: 0xbfdbfe,
+      transparent: true,
+      opacity: 0.68,
+      roughness: 0.2,
+      metalness: 0.05,
+      side: THREE.DoubleSide
+    });
+
+    for (let i = 0; i < NUM_SLATS; i++) {
+      const slat = new THREE.Mesh(slatGeo, matPLA);
+      slat.position.set(-FRAME_W / 2 + 0.12 + i * 0.08, FRAME_H + 0.06, 0);
+      slat.castShadow = true;
+      structureGroup.add(slat);
+      slats.push(slat);
+
+      if (i > 0) {
+        // Dos mitades para simular pliegue acordeón entre travesaños
+        const panelGroup = new THREE.Group();
+        const halfGeo = new THREE.PlaneGeometry(1, FRAME_D - 0.18);
+        const halfA = new THREE.Mesh(halfGeo, matCover);
+        const halfB = new THREE.Mesh(halfGeo, matCover);
+        halfA.castShadow = true;
+        halfB.castShadow = true;
+        panelGroup.add(halfA, halfB);
+        structureGroup.add(panelGroup);
+        panels.push({ group: panelGroup, halfA, halfB });
+      }
+    }
+
+    // Mecanismo de poleas, banda tensora y Motorreductor DC amarillo (TT Motor)
+    const pulleyGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.06, 20);
+    const pulleyLeft = new THREE.Mesh(pulleyGeo, matPLADark);
+    pulleyLeft.position.set(-FRAME_W / 2 - 0.02, FRAME_H + 0.09, FRAME_D / 2 - 0.14);
+    structureGroup.add(pulleyLeft);
+
+    const pulleyRight = new THREE.Mesh(pulleyGeo, matPLADark);
+    pulleyRight.position.set(FRAME_W / 2 + 0.02, FRAME_H + 0.09, FRAME_D / 2 - 0.14);
+    structureGroup.add(pulleyRight);
+
+    // Banda / cable tensor
+    const beltGeo = new THREE.BoxGeometry(FRAME_W + 0.06, 0.018, 0.018);
+    const belt = new THREE.Mesh(beltGeo, matDarkPlastic);
+    belt.position.set(0, FRAME_H + 0.09, FRAME_D / 2 - 0.14);
+    structureGroup.add(belt);
+
+    // Motorreductor DC Amarillo (TT Motor)
+    const motorGroup = new THREE.Group();
+    motorGroup.position.set(-FRAME_W / 2 - 0.28, FRAME_H - 0.02, FRAME_D / 2 - 0.14);
+    const matYellow = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4, metalness: 0.1 });
+    const motorBody = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.18), matYellow);
+    motorBody.castShadow = true;
+    motorGroup.add(motorBody);
+    const motorCan = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.22, 16), matMetal);
+    motorCan.rotation.z = Math.PI / 2;
+    motorCan.position.set(-0.28, 0, 0);
+    motorGroup.add(motorCan);
+
+    // Eje blanco giratorio acoplado a la polea izquierda
+    const motorShaftGroup = new THREE.Group();
+    motorShaftGroup.position.set(0.14, 0.11, 0);
+    const shaftCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.14, 12), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+    const shaftCross = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.03), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+    shaftCross.position.y = 0.06;
+    motorShaftGroup.add(shaftCyl, shaftCross);
+    motorGroup.add(motorShaftGroup);
+    structureGroup.add(motorGroup);
+
+    // Canaleta lateral de captación pluvial + Depósito transparente con agua
+    const gutter = new THREE.Mesh(
+      new THREE.BoxGeometry(FRAME_W + 0.1, 0.08, 0.12),
+      new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.35, metalness: 0.6 })
+    );
+    gutter.position.set(0, FRAME_H - 0.02, FRAME_D / 2 + 0.11);
+    structureGroup.add(gutter);
+
+    const downspout = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.035, 0.035, FRAME_H - 0.55, 12),
+      new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.4, metalness: 0.5 })
+    );
+    downspout.position.set(FRAME_W / 2 + 0.06, (FRAME_H - 0.55) / 2 + 0.55, FRAME_D / 2 + 0.12);
+    structureGroup.add(downspout);
+
+    const tankOuter = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.24, 0.62, 20),
+      new THREE.MeshPhysicalMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.32, roughness: 0.1 })
+    );
+    tankOuter.position.set(FRAME_W / 2 + 0.06, 0.31, FRAME_D / 2 + 0.12);
+    structureGroup.add(tankOuter);
+
+    const tankWater = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.21, 0.21, 0.54, 20),
+      new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72, roughness: 0.15 })
+    );
+    tankWater.position.set(FRAME_W / 2 + 0.06, 0.04, FRAME_D / 2 + 0.12);
+    structureGroup.add(tankWater);
+
+    // =======================================================================
+    // 6. COMPONENTES ELECTRÓNICOS 3D (D5/D6, HW-028, MÓDULO ARDUINO + OLED)
+    // =======================================================================
+    function createLimitSwitch(xPos, zPos) {
+      const grp = new THREE.Group();
+      grp.position.set(xPos, FRAME_H + 0.11, zPos);
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.09, 0.08), matDarkPlastic);
+      grp.add(body);
+
+      const leverPivot = new THREE.Group();
+      leverPivot.position.set(0, 0.045, 0);
+      const lever = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.012, 0.025), matMetal);
+      lever.position.x = 0.06;
+      const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.03, 10), new THREE.MeshStandardMaterial({ color: 0xef4444 }));
+      roller.rotation.x = Math.PI / 2;
+      roller.position.set(0.14, 0.01, 0);
+      leverPivot.add(lever, roller);
+      grp.add(leverPivot);
+
+      const ledMat = new THREE.MeshStandardMaterial({ color: 0x334155, emissive: 0x000000, emissiveIntensity: 1.5 });
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 10), ledMat);
+      led.position.set(0, 0.06, 0.045);
+      grp.add(led);
+
+      structureGroup.add(grp);
+      return { grp, leverPivot, ledMat };
+    }
+
+    const switchD6 = createLimitSwitch(-FRAME_W / 2 + 0.14, -FRAME_D / 2); // Plegado
+    const switchD5 = createLimitSwitch(FRAME_W / 2 - 0.14, -FRAME_D / 2);  // Desplegado
+    switchD5.leverPivot.rotation.y = Math.PI;
+
+    // Sensor de lluvia HW-028 en poste exterior
+    const sensorGroup = new THREE.Group();
+    sensorGroup.position.set(FRAME_W / 2 + 0.95, 0, -0.8);
+    scene.add(sensorGroup);
+
+    const sensorPost = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 1.55, 12), matMetal);
+    sensorPost.position.y = 0.775;
+    sensorPost.castShadow = true;
+    sensorGroup.add(sensorPost);
+
+    const pcbHolder = new THREE.Group();
+    pcbHolder.position.set(0, 1.56, 0);
+    pcbHolder.rotation.x = 0.42; // Inclinado para captar lluvia
+    sensorGroup.add(pcbHolder);
+
+    const hw028Mat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45, metalness: 0.1 });
+    const hw028Board = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.025, 0.48), hw028Mat);
+    hw028Board.castShadow = true;
+    pcbHolder.add(hw028Board);
+
+    // Pistas metálicas paralelas
+    for (let i = -3; i <= 3; i++) {
+      const trace = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.008, 0.36), matMetal);
+      trace.position.set(i * 0.042, 0.015, 0.02);
+      pcbHolder.add(trace);
+    }
+
+    // Gotas 3D visibles sobre la placa HW-028
+    const sensorDrops = [];
+    const dropMat = new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85, roughness: 0.05 });
+    for (let i = 0; i < 12; i++) {
+      const drop = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 10), dropMat);
+      drop.scale.y = 0.55;
+      drop.position.set(((i % 4) - 1.5) * 0.075, 0.022, (Math.floor(i / 4) - 1) * 0.12);
+      drop.visible = false;
+      pcbHolder.add(drop);
+      sensorDrops.push(drop);
+    }
+
+    // Módulo de control junto a la estructura (Arduino Nano + L293D + Switch + OLED 3D)
+    const ctrlGroup = new THREE.Group();
+    ctrlGroup.position.set(-FRAME_W / 2 - 1.05, 0, 0.6);
+    scene.add(ctrlGroup);
+
+    const ctrlBox = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.42, 0.82), matDarkPlastic);
+    ctrlBox.position.y = 0.21;
+    ctrlBox.castShadow = true;
+    ctrlBox.receiveShadow = true;
+    ctrlGroup.add(ctrlBox);
+
+    // Arduino Nano azul
+    const nanoBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 0.03, 0.18),
+      new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.4 })
+    );
+    nanoBoard.position.set(-0.26, 0.435, 0.16);
+    ctrlGroup.add(nanoBoard);
+    const nanoChip = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, 0.1), matDarkPlastic);
+    nanoChip.rotation.y = Math.PI / 4;
+    nanoChip.position.set(-0.24, 0.455, 0.16);
+    ctrlGroup.add(nanoChip);
+    const nanoLedMat = new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x10b981, emissiveIntensity: 1.5 });
+    const nanoLed = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.02, 0.03), nanoLedMat);
+    nanoLed.position.set(-0.4, 0.455, 0.16);
+    ctrlGroup.add(nanoLed);
+
+    // Puente H L293D negro
+    const l293d = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.12), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 }));
+    l293d.position.set(-0.26, 0.445, -0.14);
+    ctrlGroup.add(l293d);
+
+    // Switch físico 5VDC
+    const pwrSwitchBase = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.1), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+    pwrSwitchBase.position.set(0.38, 0.45, -0.2);
+    ctrlGroup.add(pwrSwitchBase);
+    const pwrRocker = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, 0.07), new THREE.MeshStandardMaterial({ color: 0xef4444 }));
+    pwrRocker.position.set(0.38, 0.485, -0.2);
+    pwrRocker.rotation.z = 0.25;
+    ctrlGroup.add(pwrRocker);
+
+    // Pantalla OLED 3D sincronizada con CanvasTexture
+    const oledMount = new THREE.Group();
+    oledMount.position.set(0.26, 0.56, 0.12);
+    oledMount.rotation.x = -0.55;
+    const oledPcb3D = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.28, 0.03), new THREE.MeshStandardMaterial({ color: 0x0b1e3b }));
+    const oledScreen3D = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.4, 0.2),
+      new THREE.MeshBasicMaterial({ map: oledTexture })
+    );
+    oledScreen3D.position.z = 0.017;
+    oledMount.add(oledPcb3D, oledScreen3D);
+    ctrlGroup.add(oledMount);
+
+    // =======================================================================
+    // 7. ENTORNOS INTERCAMBIABLES (CULTIVO / TERRAZA / MAQUETA LAB)
+    // =======================================================================
+    const envGroups = {
+      crop: new THREE.Group(),
+      terrace: new THREE.Group(),
+      lab: new THREE.Group()
+    };
+    scene.add(envGroups.crop, envGroups.terrace, envGroups.lab);
+
+    // Suelo base amplio
+    const groundGeo = new THREE.PlaneGeometry(40, 40);
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.95 });
+    const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+    groundMesh.rotation.x = -Math.PI / 2;
+    groundMesh.receiveShadow = true;
+    scene.add(groundMesh);
+
+    // --- Entorno 1: Cultivo Agrícola ---
+    const soilMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.95 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.65 });
+    const stemMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 });
+
+    for (let row = -1; row <= 1; row++) {
+      const furrow = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.14, 0.55), soilMat);
+      furrow.position.set(0, 0.07, row * 0.85);
+      furrow.receiveShadow = true;
+      envGroups.crop.add(furrow);
+
+      for (let c = -2; c <= 2; c++) {
+        const plant = new THREE.Group();
+        plant.position.set(c * 0.68, 0.14, row * 0.85);
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.34, 6), stemMat);
+        stem.position.y = 0.17;
+        stem.castShadow = true;
+        plant.add(stem);
+        for (let l = 0; l < 4; l++) {
+          const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), leafMat);
+          leaf.scale.set(1.4, 0.35, 0.7);
+          const ang = (l / 4) * Math.PI * 2;
+          leaf.position.set(Math.cos(ang) * 0.12, 0.28 + (l % 2) * 0.06, Math.sin(ang) * 0.12);
+          leaf.rotation.y = -ang;
+          leaf.castShadow = true;
+          plant.add(leaf);
+        }
+        envGroups.crop.add(plant);
+      }
+    }
+
+    // --- Entorno 2: Terraza Comercial ---
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(4.6, 0.08, 3.6),
+      new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.78 })
+    );
+    deck.position.y = 0.04;
+    deck.receiveShadow = true;
+    envGroups.terrace.add(deck);
+
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.6 });
+    [-0.95, 0.95].forEach((tx) => {
+      // Mesa minimalista
+      const top = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.9), woodMat);
+      top.position.set(tx, 0.78, 0);
+      top.castShadow = true;
+      envGroups.terrace.add(top);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.74, 10), matDarkPlastic);
+      leg.position.set(tx, 0.39, 0);
+      envGroups.terrace.add(leg);
+      // 2 Sillas
+      [-0.65, 0.65].forEach((cz) => {
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.42), matDarkPlastic);
+        seat.position.set(tx, 0.46, cz);
+        seat.castShadow = true;
+        envGroups.terrace.add(seat);
+        const back = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.05), matDarkPlastic);
+        back.position.set(tx, 0.68, cz + (cz > 0 ? 0.18 : -0.18));
+        back.castShadow = true;
+        envGroups.terrace.add(back);
+      });
+    });
+
+    // --- Entorno 3: Maqueta Lab (Cuadrícula CAD 3D) ---
+    const labPlate = new THREE.Mesh(
+      new THREE.BoxGeometry(7.2, 0.06, 5.6),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 })
+    );
+    labPlate.position.y = 0.03;
+    labPlate.receiveShadow = true;
+    envGroups.lab.add(labPlate);
+    const labGrid = new THREE.GridHelper(7.0, 28, 0x3b82f6, 0x475569);
+    labGrid.position.y = 0.065;
+    envGroups.lab.add(labGrid);
+
+    function setEnvironment(mode) {
+      sim.env = mode;
+      envGroups.crop.visible = mode === 'crop';
+      envGroups.terrace.visible = mode === 'terrace';
+      envGroups.lab.visible = mode === 'lab';
+
+      if (mode === 'crop') groundMat.color.setHex(0x3f6212);
+      else if (mode === 'terrace') groundMat.color.setHex(0x475569);
+      else groundMat.color.setHex(0x0f172a);
+
+      document.querySelectorAll('.env-btn').forEach((b) => {
+        b.className = 'env-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors';
+      });
+      const activeId = mode === 'crop' ? 'envCrop' : mode === 'terrace' ? 'envTerrace' : 'envLab';
+      document.getElementById(activeId).className = 'env-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-blue-600 text-white transition-colors';
+    }
+    setEnvironment('crop');
+
+    // =======================================================================
+    // 8. LLUVIA 3D CON COLISIÓN VISUAL CONTRA EL TECHO DESPLEGADO
+    // =======================================================================
+    const RAIN_COUNT = 900;
+    const rainPositions = new Float32Array(RAIN_COUNT * 6); // 2 vértices por gota (línea)
+    const rainData = [];
+    for (let i = 0; i < RAIN_COUNT; i++) {
+      const rx = (Math.random() - 0.5) * 11;
+      const ry = Math.random() * 7 + 0.5;
+      const rz = (Math.random() - 0.5) * 9;
+      rainData.push({ x: rx, y: ry, z: rz, speed: 9.5 + Math.random() * 4.5 });
+    }
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+    const rainMat = new THREE.LineBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.62 });
+    const rainLines = new THREE.LineSegments(rainGeo, rainMat);
+    rainLines.visible = false;
+    scene.add(rainLines);
+
+    // =======================================================================
+    // 9. VISTAS RÁPIDAS DE CÁMARA CON TRANSICIÓN SUAVE (LERP)
+    // =======================================================================
+    const CAM_PRESETS = {
+      general:     { pos: new THREE.Vector3(6.2, 4.4, 6.8),  target: new THREE.Vector3(0, 1.35, 0) },
+      sensor:      { pos: new THREE.Vector3(4.2, 2.3, 0.9),  target: new THREE.Vector3(2.95, 1.55, -0.8) },
+      motor:       { pos: new THREE.Vector3(-3.8, 3.3, 3.2), target: new THREE.Vector3(-1.8, 2.4, 1.3) },
+      electronics: { pos: new THREE.Vector3(-3.2, 1.7, 2.6), target: new THREE.Vector3(-3.05, 0.45, 0.6) },
+      top:         { pos: new THREE.Vector3(0.01, 8.2, 0.8), target: new THREE.Vector3(0, 1.8, 0) }
+    };
+
+    let camLerpActive = false;
+    const camGoalPos = new THREE.Vector3();
+    const camGoalTarget = new THREE.Vector3();
+
+    function moveCameraTo(key) {
+      const preset = CAM_PRESETS[key];
+      if (!preset) return;
+      camGoalPos.copy(preset.pos);
+      camGoalTarget.copy(preset.target);
+      camLerpActive = true;
+
+      document.querySelectorAll('.cam-btn').forEach((btn) => {
+        const isMe = btn.dataset.cam === key;
+        btn.className = isMe
+          ? 'cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-blue-600 text-white transition-colors'
+          : 'cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors';
+      });
+    }
+    controls.addEventListener('start', () => { camLerpActive = false; });
+
+    // =======================================================================
+    // 10. LÓGICA EXACTA DEL FIRMWARE ARDUINO NANO
+    // =======================================================================
+    function moverDesplegar() { sim.IN1 = 0; sim.IN2 = 1; sim.EN = VELOCIDAD_MOTOR; }
+    function moverPlegar()    { sim.IN1 = 1; sim.IN2 = 0; sim.EN = VELOCIDAD_MOTOR; }
+    function detenerMotor()   { sim.IN1 = 0; sim.IN2 = 0; sim.EN = 0; }
+
+    function actualizarFinales() {
+      if (sim.faultLimit) {
+        sim.finPlegado = 1;
+        sim.finDesplegado = 1;
+      } else {
+        sim.finPlegado = sim.roofPos <= 0.15 ? 0 : 1;
+        sim.finDesplegado = sim.roofPos >= 99.85 ? 0 : 1;
+      }
+    }
+
+    function leerPromedioA3() {
+      const targetRaw = VALOR_MOJADO + (sim.sliderPct / 100) * (VALOR_SECO - VALOR_MOJADO);
+      const baseAnalog = 1023 - targetRaw;
+      let suma = 0;
+      for (let i = 0; i < 8; i++) {
+        suma += Math.max(0, Math.min(1023, Math.round(baseAnalog + (Math.random() * 6 - 3))));
+      }
+      return Math.round(suma / 8);
+    }
+
+    function arduinoSetup(now) {
+      actualizarFinales();
+      sim.tiempoLectura = now - INTERVALO_LECTURA;
+      sim.estadoLluvia = false;
+      logSerial('--- INICIO ARDUINO NANO (5VDC ON) ---', 'event');
+      if (sim.finPlegado === 0) {
+        sim.estadoActual = ESTADOS.PLEGADO;
+        detenerMotor();
+        logSerial('setup(): D6 == LOW -> PLEGADO', 'event');
+      } else if (sim.finDesplegado === 0) {
+        sim.estadoActual = ESTADOS.DESPLEGADO;
+        detenerMotor();
+        logSerial('setup(): D5 == LOW -> DESPLEGADO', 'event');
+      } else {
+        moverPlegar();
+        sim.tiempoMovimiento = now;
+        sim.estadoActual = ESTADOS.MOVIENDO_A_PLEGAR;
+        logSerial('setup(): Posición intermedia -> Seguridad: MOVIENDO_A_PLEGAR', 'warn');
+      }
+    }
+
+    function arduinoLoop(now) {
+      if (!sim.powerOn) return;
+      actualizarFinales();
+
+      if (now - sim.tiempoLectura >= INTERVALO_LECTURA) {
+        sim.tiempoLectura = now;
+        sim.analogAvg = leerPromedioA3();
+        sim.lluviaRaw = 1023 - sim.analogAvg;
+        const mapped = ((sim.lluviaRaw - VALOR_MOJADO) * 100) / (VALOR_SECO - VALOR_MOJADO);
+        sim.lluviaPct = Math.max(0, Math.min(100, mapped));
+        logSerial(`RAW: ${sim.lluviaRaw} %: ${sim.lluviaPct.toFixed(0)}`);
+      }
+
+      // Histéresis estricta
+      const prevLluvia = sim.estadoLluvia;
+      if (!sim.estadoLluvia && sim.lluviaPct > UMBRAL_LLUVIA) sim.estadoLluvia = true;
+      else if (sim.estadoLluvia && sim.lluviaPct < UMBRAL_SECO) sim.estadoLluvia = false;
+      if (prevLluvia !== sim.estadoLluvia) {
+        logSerial(`Histéresis -> estadoLluvia = ${sim.estadoLluvia}`, 'event');
+      }
+
+      const cubrir = sim.estadoLluvia;
+      const descubrir = !sim.estadoLluvia;
+
+      if (sim.estadoLluvia) sim.clima = 'LLUVIA';
+      else if (sim.lluviaPct < 20) sim.clima = 'SECO';
+      else sim.clima = 'NUBLADO';
+
+      // Máquina de 4 estados
+      switch (sim.estadoActual) {
+        case ESTADOS.PLEGADO:
+          if (cubrir) {
+            moverDesplegar();
+            sim.tiempoMovimiento = now;
+            sim.estadoActual = ESTADOS.MOVIENDO_A_DESPLEGAR;
+            logSerial('PLEGADO -> MOVIENDO_A_DESPLEGAR', 'event');
+          }
+          break;
+        case ESTADOS.DESPLEGADO:
+          if (descubrir) {
+            moverPlegar();
+            sim.tiempoMovimiento = now;
+            sim.estadoActual = ESTADOS.MOVIENDO_A_PLEGAR;
+            logSerial('DESPLEGADO -> MOVIENDO_A_PLEGAR', 'event');
+          }
+          break;
+        case ESTADOS.MOVIENDO_A_DESPLEGAR:
+          if (sim.finDesplegado === 0 || (now - sim.tiempoMovimiento) > TIEMPO_MAXIMO) {
+            const byTimeout = sim.finDesplegado !== 0;
+            detenerMotor();
+            sim.estadoActual = ESTADOS.DESPLEGADO;
+            logSerial(byTimeout ? 'TIMEOUT 10,000 ms -> DESPLEGADO' : 'D5 == LOW -> DESPLEGADO', byTimeout ? 'warn' : 'event');
+          }
+          break;
+        case ESTADOS.MOVIENDO_A_PLEGAR:
+          if (sim.finPlegado === 0 || (now - sim.tiempoMovimiento) > TIEMPO_MAXIMO) {
+            const byTimeout = sim.finPlegado !== 0;
+            detenerMotor();
+            sim.estadoActual = ESTADOS.PLEGADO;
+            logSerial(byTimeout ? 'TIMEOUT 10,000 ms -> PLEGADO' : 'D6 == LOW -> PLEGADO', byTimeout ? 'warn' : 'event');
+          }
+          break;
+      }
+    }
+
+    // =======================================================================
+    // 11. ACTUALIZACIÓN VISUAL 3D, OLED Y HUD
+    // =======================================================================
+    function update3DScene(dt) {
+      // Movimiento mecánico del techo
+      if (sim.powerOn && sim.EN > 0) {
+        if (sim.IN1 === 0 && sim.IN2 === 1) {
+          sim.roofPos = Math.min(100, sim.roofPos + sim.roofSpeed * dt);
+          sim.motorAngle += dt * 10;
+        } else if (sim.IN1 === 1 && sim.IN2 === 0) {
+          sim.roofPos = Math.max(0, sim.roofPos - sim.roofSpeed * dt);
+          sim.motorAngle -= dt * 10;
+        }
+      }
+
+      // Rotación de eje del motor y poleas
+      motorShaftGroup.rotation.y = sim.motorAngle;
+      pulleyLeft.rotation.y = sim.motorAngle;
+      pulleyRight.rotation.y = sim.motorAngle;
+
+      // Posición de los 6 travesaños y paneles acordeón
+      const startX = -FRAME_W / 2 + 0.14;
+      const maxSpan = FRAME_W - 0.28;
+      const minGap = 0.085;
+      const curSpan = Math.max(minGap * (NUM_SLATS - 1), (sim.roofPos / 100) * maxSpan);
+
+      for (let i = 0; i < NUM_SLATS; i++) {
+        const t = i / (NUM_SLATS - 1);
+        slats[i].position.x = startX + t * curSpan;
+      }
+
+      const segFull = maxSpan / (NUM_SLATS - 1);
+      for (let i = 0; i < panels.length; i++) {
+        const xA = slats[i].position.x;
+        const xB = slats[i + 1].position.x;
+        const dist = Math.max(0.02, xB - xA);
+        const halfLen = segFull / 2;
+        const cosA = Math.min(1, (dist / 2) / halfLen);
+        const angle = Math.acos(cosA);
+
+        const p = panels[i];
+        p.halfA.scale.x = halfLen;
+        p.halfB.scale.x = halfLen;
+        const midX = (xA + xB) / 2;
+        const peakY = Math.sin(angle) * halfLen * 0.55;
+
+        p.halfA.position.set(xA + dist / 4, FRAME_H + 0.08 + peakY / 2, 0);
+        p.halfA.rotation.set(-Math.PI / 2, -angle * 0.55, 0);
+        p.halfB.position.set(xB - dist / 4, FRAME_H + 0.08 + peakY / 2, 0);
+        p.halfB.rotation.set(-Math.PI / 2, angle * 0.55, 0);
+      }
+
+      // Animación física de finales de carrera D6 y D5
+      const d6Active = sim.finPlegado === 0;
+      const d5Active = sim.finDesplegado === 0;
+      switchD6.leverPivot.rotation.z = d6Active ? -0.35 : 0.05;
+      switchD5.leverPivot.rotation.z = d5Active ? -0.35 : 0.05;
+      switchD6.ledMat.color.setHex(sim.faultLimit ? 0xef4444 : (d6Active && sim.powerOn ? 0x10b981 : 0x334155));
+      switchD6.ledMat.emissive.setHex(sim.faultLimit ? 0x991b1b : (d6Active && sim.powerOn ? 0x10b981 : 0x000000));
+      switchD5.ledMat.color.setHex(sim.faultLimit ? 0xef4444 : (d5Active && sim.powerOn ? 0x10b981 : 0x334155));
+      switchD5.ledMat.emissive.setHex(sim.faultLimit ? 0x991b1b : (d5Active && sim.powerOn ? 0x10b981 : 0x000000));
+
+      // Sensor HW-028: brillo y gotas
+      hw028Mat.roughness = 0.5 - (sim.sliderPct / 100) * 0.38;
+      const visibleDrops = Math.round((sim.sliderPct / 100) * sensorDrops.length);
+      sensorDrops.forEach((dObj, idx) => { dObj.visible = idx < visibleDrops; });
+
+      // LED Arduino y posición del switch físico
+      nanoLedMat.emissive.setHex(sim.powerOn ? 0x10b981 : 0x000000);
+      nanoLedMat.color.setHex(sim.powerOn ? 0x10b981 : 0x1e293b);
+      pwrRocker.rotation.z = sim.powerOn ? 0.25 : -0.25;
+
+      // Clima 3D: Cielo, luz y lluvia
+      const isRaining = sim.sliderPct > 50;
+      const targetSky = sim.sliderPct < 20 ? 0xcbdcf0 : (sim.sliderPct <= 60 ? 0x94a3b8 : 0x334155);
+      scene.background.lerp(new THREE.Color(targetSky), dt * 3);
+      scene.fog.color.copy(scene.background);
+      dirLight.intensity = THREE.MathUtils.lerp(dirLight.intensity, sim.sliderPct < 20 ? 1.4 : (sim.sliderPct <= 60 ? 0.8 : 0.45), dt * 3);
+
+      // Lluvia 3D con colisión contra el techo desplegado
+      rainLines.visible = isRaining;
+      if (isRaining) {
+        const coveredMaxX = startX + curSpan;
+        const posAttr = rainGeo.attributes.position;
+        for (let i = 0; i < RAIN_COUNT; i++) {
+          const r = rainData[i];
+          r.y -= r.speed * dt;
+          r.x -= 0.7 * dt;
+
+          // Verificar colisión con el techo desplegado
+          const insideZ = Math.abs(r.z) < FRAME_D / 2;
+          const insideCoveredX = r.x >= startX && r.x <= coveredMaxX;
+          if (insideZ && insideCoveredX && r.y <= FRAME_H + 0.14 && r.y >= FRAME_H - 0.3) {
+            r.y = 6.5 + Math.random() * 2;
+            r.x = (Math.random() - 0.5) * 11;
+          } else if (r.y < 0.05) {
+            r.y = 6.5 + Math.random() * 2;
+            r.x = (Math.random() - 0.5) * 11;
+          }
+
+          const idx = i * 6;
+          rainPositions[idx]     = r.x;
+          rainPositions[idx + 1] = r.y;
+          rainPositions[idx + 2] = r.z;
+          rainPositions[idx + 3] = r.x + 0.04;
+          rainPositions[idx + 4] = r.y + 0.28;
+          rainPositions[idx + 5] = r.z;
+        }
+        posAttr.needsUpdate = true;
+
+        // Llenado gradual del depósito pluvial si el techo está desplegado
+        if (sim.roofPos > 60) {
+          sim.tankLevel = Math.min(0.95, sim.tankLevel + dt * 0.035);
+        }
+      }
+
+      // Actualizar escala del agua en el depósito
+      tankWater.scale.y = sim.tankLevel;
+      tankWater.position.y = 0.04 + (0.54 * sim.tankLevel) / 2;
+
+      // Transición suave de cámara
+      if (camLerpActive) {
+        camera.position.lerp(camGoalPos, dt * 4.5);
+        controls.target.lerp(camGoalTarget, dt * 4.5);
+        if (camera.position.distanceTo(camGoalPos) < 0.04) camLerpActive = false;
+      }
+      controls.update();
+    }
+
+    function drawOLED() {
+      oledCtx.fillStyle = '#000000';
+      oledCtx.fillRect(0, 0, 128, 64);
+
+      if (sim.powerOn) {
+        oledCtx.fillStyle = '#e0f2fe';
+        oledCtx.textBaseline = 'top';
+        oledCtx.textAlign = 'left';
+        oledCtx.font = 'bold 10px "JetBrains Mono", monospace';
+        oledCtx.fillText(`LLUVIA: ${Math.round(sim.lluviaPct)}%`, 2, 2);
+
+        let est = 'MOVIENDO';
+        if (sim.estadoActual === ESTADOS.PLEGADO) est = 'DESCUBIERTO';
+        else if (sim.estadoActual === ESTADOS.DESPLEGADO) est = 'CUBIERTO';
+        oledCtx.fillText(`ESTADO:${est}`, 2, 18);
+
+        oledCtx.fillStyle = '#7dd3fc';
+        oledCtx.font = 'bold 18px "JetBrains Mono", monospace';
+        oledCtx.textAlign = 'center';
+        oledCtx.fillText(sim.clima, 64, 40);
+      }
+      oledTexture.needsUpdate = true;
+    }
+
+    function updateHUD(now) {
+      dom.hudRoofPct.textContent = `${Math.round(sim.roofPos)}%`;
+      dom.hudRoofBar.style.width = `${sim.roofPos}%`;
+
+      const moving = sim.powerOn && (sim.estadoActual === ESTADOS.MOVIENDO_A_DESPLEGAR || sim.estadoActual === ESTADOS.MOVIENDO_A_PLEGAR);
+      if (moving) {
+        const elap = Math.min(TIEMPO_MAXIMO, Math.max(0, now - sim.tiempoMovimiento));
+        dom.hudTimeoutCard.classList.remove('hidden');
+        dom.hudTimeoutVal.textContent = `${(elap / 1000).toFixed(1)}s / 10.0s`;
+        dom.hudTimeoutBar.style.width = `${(elap / TIEMPO_MAXIMO) * 100}%`;
+      } else {
+        dom.hudTimeoutCard.classList.add('hidden');
+      }
+
+      dom.hystMarker.style.left = `${sim.lluviaPct}%`;
+      dom.tagEstadoLluvia.textContent = `estadoLluvia=${sim.estadoLluvia}`;
+      dom.tagEstadoLluvia.className = sim.estadoLluvia
+        ? 'text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-blue-500/25 text-blue-300'
+        : 'text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300';
+
+      Object.values(ESTADOS).forEach((st) => {
+        const elSt = document.getElementById(`st_${st}`);
+        if (!elSt) return;
+        elSt.className = sim.powerOn && sim.estadoActual === st
+          ? 'p-1.5 rounded-lg border border-blue-500 bg-blue-600/30 text-white font-bold text-center'
+          : 'p-1.5 rounded-lg border border-slate-700/70 bg-slate-900/50 text-slate-500 text-center';
+      });
+
+      dom.valEN.textContent = sim.powerOn ? sim.EN : 'OFF';
+      dom.valIN1.textContent = sim.powerOn ? (sim.IN1 ? 'HIGH' : 'LOW') : 'OFF';
+      dom.valIN2.textContent = sim.powerOn ? (sim.IN2 ? 'HIGH' : 'LOW') : 'OFF';
+      dom.valD6.textContent = sim.finPlegado === 0 ? 'LOW' : 'HIGH';
+      dom.valD6.className = sim.finPlegado === 0 ? 'text-[11px] font-bold text-emerald-400' : 'text-[11px] font-bold text-slate-400';
+      dom.valD5.textContent = sim.finDesplegado === 0 ? 'LOW' : 'HIGH';
+      dom.valD5.className = sim.finDesplegado === 0 ? 'text-[11px] font-bold text-emerald-400' : 'text-[11px] font-bold text-slate-400';
+    }
+
+    // =======================================================================
+    // 12. EVENTOS DE INTERFAZ
+    // =======================================================================
+    function setRain(val) {
+      sim.sliderPct = Math.max(0, Math.min(100, Math.round(val)));
+      dom.rainSlider.value = sim.sliderPct;
+      dom.badgeRain.textContent = `${sim.sliderPct}%`;
+    }
+
+    dom.rainSlider.addEventListener('input', (e) => setRain(Number(e.target.value)));
+    document.querySelectorAll('.preset-btn').forEach((b) => b.addEventListener('click', () => setRain(Number(b.dataset.preset))));
+    dom.btnSpray.addEventListener('click', () => setRain(sim.sliderPct + 15));
+    dom.btnDry.addEventListener('click', () => setRain(sim.sliderPct - 15));
+
+    document.getElementById('envCrop').addEventListener('click', () => setEnvironment('crop'));
+    document.getElementById('envTerrace').addEventListener('click', () => setEnvironment('terrace'));
+    document.getElementById('envLab').addEventListener('click', () => setEnvironment('lab'));
+
+    document.querySelectorAll('.cam-btn').forEach((b) => b.addEventListener('click', () => moveCameraTo(b.dataset.cam)));
+
+    let panelOpen = true;
+    dom.btnTogglePanel.addEventListener('click', () => {
+      panelOpen = !panelOpen;
+      dom.sidePanel.style.transform = panelOpen ? 'translateX(0)' : 'translateX(calc(100% + 24px))';
+    });
+
+    function setPower(on) {
+      sim.powerOn = on;
+      dom.btnPower.setAttribute('aria-pressed', String(on));
+      if (on) {
+        dom.btnPower.className = 'relative inline-flex items-center h-6 w-12 rounded-full bg-emerald-600 transition-colors cursor-pointer';
+        dom.powerKnob.className = 'inline-block w-4 h-4 transform translate-x-7 bg-white rounded-full shadow transition-transform';
+        dom.powerTxt.textContent = 'ON';
+        dom.powerTxt.className = 'absolute left-1.5 text-[9px] font-bold text-white';
+        dom.powerDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
+        arduinoSetup(performance.now());
+      } else {
+        detenerMotor();
+        dom.btnPower.className = 'relative inline-flex items-center h-6 w-12 rounded-full bg-slate-600 transition-colors cursor-pointer';
+        dom.powerKnob.className = 'inline-block w-4 h-4 transform translate-x-1 bg-white rounded-full shadow transition-transform';
+        dom.powerTxt.textContent = 'OFF';
+        dom.powerTxt.className = 'absolute right-1.5 text-[9px] font-bold text-slate-200';
+        dom.powerDot.className = 'w-2 h-2 rounded-full bg-slate-500';
+        logSerial('--- POWER SWITCH OFF ---', 'warn');
+      }
+    }
+    dom.btnPower.addEventListener('click', () => setPower(!sim.powerOn));
+
+    dom.chkFault.addEventListener('change', (e) => {
+      sim.faultLimit = e.target.checked;
+      logSerial(sim.faultLimit ? 'FALLO SIMULADO: D5/D6 desconectados' : 'Finales de carrera D5/D6 restaurados', sim.faultLimit ? 'warn' : 'event');
+    });
+
+    dom.btnMidReset.addEventListener('click', () => {
+      setPower(false);
+      sim.roofPos = 50;
+      actualizarFinales();
+      logSerial('Techo detenido al 50% (D5/D6 HIGH). Reiniciando...', 'warn');
+      setTimeout(() => setPower(true), 550);
+    });
+
+    let serialOpen = true;
+    dom.btnToggleSerial.addEventListener('click', () => {
+      serialOpen = !serialOpen;
+      dom.serialBody.classList.toggle('hidden', !serialOpen);
+      dom.serialArrow.textContent = serialOpen ? '▼' : '▲';
+    });
+    dom.btnClearSerial.addEventListener('click', () => { dom.serialLog.innerHTML = ''; });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =======================================================================
+    // 13. BUCLE PRINCIPAL (60 FPS)
+    // =======================================================================
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      arduinoLoop(now);
+      update3DScene(dt);
+      drawOLED();
+      updateHUD(now);
+
+      renderer.render(scene, camera);
+    }
+
+    arduinoSetup(performance.now());
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
